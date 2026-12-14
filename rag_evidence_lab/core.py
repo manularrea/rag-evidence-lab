@@ -89,13 +89,22 @@ DURATION_UNITS = {
 }
 UNSAFE_DURATION_PREFIX = re.compile(
     r"(?:[+\-−–—~≈/±≤≥<>$€£]\s*|\b(?:between|entre|about|around|approximately|"
-    r"roughly|up to|at least|at most|hasta|casi|aproximadamente)\s+"
+    r"roughly|up to|at least|at most|(?:no |not )?(?:less|fewer|more|greater) than|"
+    r"under|over|(?:a )?(?:minimum|maximum) of|"
+    r"hasta|casi|aproximadamente|al menos|a lo (?:sumo|menos)|por lo (?:menos|más)|"
+    r"como (?:mínimo|máximo)|(?:no )?(?:menos|más) de|(?:inferior|superior) a|"
+    r"(?:un )?(?:mínimo|máximo) de)\s+"
     r"|\d[ \t]*(?:to|or|and|a|o|y)[ \t]+)$", re.IGNORECASE,
 )
 UNSAFE_DURATION_SUFFIX = re.compile(
-    r"\s*(?:[+\-−–—/]\s*\d|(?:to|or|and|a|o|y)\s+\d|\b(?:old|ago)\b)",
+    r"\s*(?:[+\-−–—/]\s*\d|(?:to|or|and|a|o|y)\s+\d|\b(?:old|ago)\b|"
+    r"(?:[,;]\s*|\(\s*)?(?:or (?:less|fewer|more)|o (?:menos|más)|"
+    r"at (?:most|least)|as (?:a )?(?:maximum|minimum)|como (?:máximo|mínimo))\b)",
     re.IGNORECASE,
 )
+# Existing same-unit window claims continue to use the regular number check.
+# A window is still not an exact value and must not clear a converted number.
+WINDOW_PREFIX = re.compile(r"\b(within|dentro de)\s+$", re.IGNORECASE)
 
 
 def _duration_candidates(text):
@@ -111,7 +120,8 @@ def _duration_candidates(text):
             result.append(None)
             continue
         family, factor = DURATION_UNITS[match.group("unit").lower()]
-        result.append((family, int(raw) * factor, match.span("number")))
+        window = WINDOW_PREFIX.search(text[:match.start()])
+        result.append((family, int(raw) * factor, match.span("number"), factor, bool(window)))
     return result
 
 
@@ -122,11 +132,17 @@ def _duration_comparison(claim, source_texts):
     evidence = [duration for source in source_texts for duration in _duration_candidates(source)]
     if len(durations) != 1 or durations[0] is None or not evidence or None in evidence:
         return "duration_review", None
-    family, value, span = durations[0]
-    values = {(kind, amount) for kind, amount, _ in evidence}
-    if len(values) != 1 or next(iter(values))[0] != family:
+    family, value, span, factor, window = durations[0]
+    values = {(kind, amount, step, bounded) for kind, amount, _, step, bounded in evidence}
+    amounts = {(kind, amount) for kind, amount, _, _ in values}
+    if len(amounts) != 1 or next(iter(amounts))[0] != family:
         return "duration_review", None
-    if (family, value) not in values:
+    if window or any(bounded for _, _, _, bounded in values):
+        if not window or any(step != factor or not bounded for _, _, step, bounded in values):
+            return "duration_review", None
+        # Retain same-unit window checks without exempting the raw number.
+        return ("duration_mismatch" if (family, value) not in amounts else None), None
+    if (family, value) not in amounts:
         return "duration_mismatch", None
     return None, span
 
