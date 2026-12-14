@@ -1,0 +1,54 @@
+{
+  "cases": [
+    {
+      "id": "equivalent",
+      "answer": "Coverage lasts 2 years [policy].",
+      "sources": [
+        {
+          "id": "policy",
+          "text": "Coverage lasts 24 months."
+        }
+      ]
+    },
+    {
+      "id": "mismatch",
+      "answer": "Coverage lasts 2 years [policy].",
+      "sources": [
+        {
+          "id": "policy",
+          "text": "Coverage lasts 2 months."
+        }
+      ]
+    },
+    {
+      "id": "missing-unit",
+      "answer": "Coverage lasts 2 years [policy].",
+      "sources": [
+        {
+          "id": "policy",
+          "text": "Coverage lasts 2."
+        }
+      ]
+    },
+    {
+      "id": "no-calendar-day-conversion",
+      "answer": "Coverage lasts 2 years [policy].",
+      "sources": [
+        {
+          "id": "policy",
+          "text": "Coverage lasts 730 days."
+        }
+      ]
+    },
+    {
+      "id": "ambiguous",
+      "answer": "Coverage lasts 2 years [policy].",
+      "sources": [
+        {
+          "id": "policy",
+          "text": "Coverage lasts 2 to 3 years."
+        }
+      ]
+    }
+  ]
+}

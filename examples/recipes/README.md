@@ -41,7 +41,7 @@ Expected CLI flags on the checked-in fixture:
 | case            | expected flags                          |
 |-----------------|-----------------------------------------|
 | policy-grounded | none                                    |
-| policy-drift    | `unmatched_number`                      |
+| policy-drift    | `duration_mismatch`, `unmatched_number` |
 | hours-uncited   | `missing_citation`, `low_lexical_overlap` |
 
 `--max-flagged 3` is the budget for this fixture (two flagged claims). Raise

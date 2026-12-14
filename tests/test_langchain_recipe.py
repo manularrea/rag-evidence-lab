@@ -43,7 +43,7 @@ class LangChainRecipeTests(unittest.TestCase):
         report = inspect(checked)
         flags = {c["id"]: c["claims"][0]["flags"] for c in report["cases"]}
         self.assertEqual(flags["policy-grounded"], [])
-        self.assertEqual(flags["policy-drift"], ["unmatched_number"])
+        self.assertEqual(flags["policy-drift"], ["duration_mismatch", "unmatched_number"])
         self.assertEqual(flags["hours-uncited"], ["missing_citation", "low_lexical_overlap"])
         self.assertEqual(report["summary"]["flagged_claims"], 2)
 
