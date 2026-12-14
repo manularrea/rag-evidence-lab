@@ -28,7 +28,7 @@ Open `report.html` in your browser. On Windows, use `py` instead of `python` if 
 
 ```text
 4 cases · 4 claims · 3 flagged for review
-  refund-drift: unmatched_number — Refunds are available within 90 days of purchase
+  refund-drift: duration_mismatch, unmatched_number — Refunds are available within 90 days of purchase
   invented-reference: unknown_citation, low_lexical_overlap, unmatched_number — Support is available 24 hours per day
   missing-citation-es: missing_citation — La garantía dura 12 meses
 Heuristic triage only: lexical overlap is not entailment or factuality.
@@ -93,6 +93,9 @@ rag-evidence examples/demo.json --html report.html
 The package is not published on PyPI. Editable installation may download the setuptools build tooling; the clone-and-run path uses only Python's standard library.
 
 ## What the signals mean
+
+
+For an explicit integer duration in English or Spanish, years and months can be compared within a calendar family (`2 years` = `24 months`), and weeks and days within a fixed-length family. `duration_mismatch` flags different amounts within a family (`2 years` ≠ `2 months`). `duration_review` flags missing duration evidence, ambiguous, bounded (for example, `less than 24 months`), or conflicting durations, or comparisons across families. Months and years are never converted to days. Same-unit `within`/`dentro de` windows retain the existing raw-number check; they do not establish exact duration equivalence. Try it with `python -m rag_evidence_lab examples/duration_units.json --json durations.json --html durations.html`. An equivalent duration clears only its own unmatched number; citation and overlap checks still apply. This does not establish that both durations describe the same event.
 
 | Signal | What is checked | What it does **not** establish |
 |---|---|---|

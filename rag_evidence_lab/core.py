@@ -74,6 +74,79 @@ def numbers(text):
     return {normalized for _, normalized in number_literals(text)}
 
 
+# Only compare explicit English/Spanish duration units. Calendar and fixed-length
+# units deliberately do not share a base. Unsupported numeric forms remain reviewable.
+DURATION_RE = re.compile(
+    r"(?P<number>" + NUMBER_LITERAL_RE.pattern + r")[ \t\u00A0\u202F]+"
+    r"(?P<unit>years?|months?|weeks?|days?|años?|mes(?:es)?|semanas?|días?)\b",
+    re.IGNORECASE,
+)
+DURATION_UNITS = {
+    **dict.fromkeys(("year", "years", "año", "años"), ("calendar", 12)),
+    **dict.fromkeys(("month", "months", "mes", "meses"), ("calendar", 1)),
+    **dict.fromkeys(("week", "weeks", "semana", "semanas"), ("fixed", 7)),
+    **dict.fromkeys(("day", "days", "día", "días"), ("fixed", 1)),
+}
+UNSAFE_DURATION_PREFIX = re.compile(
+    r"(?:[+\-−–—~≈/±≤≥<>$€£]\s*|\b(?:between|entre|about|around|approximately|"
+    r"roughly|up to|at least|at most|(?:no |not )?(?:less|fewer|more|greater) than|"
+    r"under|over|(?:a )?(?:minimum|maximum) of|"
+    r"hasta|casi|aproximadamente|al menos|a lo (?:sumo|menos)|por lo (?:menos|más)|"
+    r"como (?:mínimo|máximo)|(?:no )?(?:menos|más) de|(?:inferior|superior) a|"
+    r"(?:un )?(?:mínimo|máximo) de)\s+"
+    r"|\d[ \t]*(?:to|or|and|a|o|y)[ \t]+)$", re.IGNORECASE,
+)
+UNSAFE_DURATION_SUFFIX = re.compile(
+    r"\s*(?:[+\-−–—/]\s*\d|(?:to|or|and|a|o|y)\s+\d|\b(?:old|ago)\b|"
+    r"(?:[,;]\s*|\(\s*)?(?:or (?:less|fewer|more)|o (?:menos|más)|"
+    r"at (?:most|least)|as (?:a )?(?:maximum|minimum)|como (?:máximo|mínimo))\b)",
+    re.IGNORECASE,
+)
+# Existing same-unit window claims continue to use the regular number check.
+# A window is still not an exact value and must not clear a converted number.
+WINDOW_PREFIX = re.compile(r"\b(within|dentro de)\s+$", re.IGNORECASE)
+
+
+def _duration_candidates(text):
+    result = []
+    for match in DURATION_RE.finditer(text):
+        raw = match.group("number")
+        # Bound integer size and reject range endpoints, fractions and approximations.
+        if (
+            not re.fullmatch(r"[0-9]{1,9}", raw)
+            or UNSAFE_DURATION_PREFIX.search(text[:match.start()])
+            or UNSAFE_DURATION_SUFFIX.match(text[match.end():])
+        ):
+            result.append(None)
+            continue
+        family, factor = DURATION_UNITS[match.group("unit").lower()]
+        window = WINDOW_PREFIX.search(text[:match.start()])
+        result.append((family, int(raw) * factor, match.span("number"), factor, bool(window)))
+    return result
+
+
+def _duration_comparison(claim, source_texts):
+    durations = _duration_candidates(claim)
+    if not durations:
+        return None, None
+    evidence = [duration for source in source_texts for duration in _duration_candidates(source)]
+    if len(durations) != 1 or durations[0] is None or not evidence or None in evidence:
+        return "duration_review", None
+    family, value, span, factor, window = durations[0]
+    values = {(kind, amount, step, bounded) for kind, amount, _, step, bounded in evidence}
+    amounts = {(kind, amount) for kind, amount, _, _ in values}
+    if len(amounts) != 1 or next(iter(amounts))[0] != family:
+        return "duration_review", None
+    if window or any(bounded for _, _, _, bounded in values):
+        if not window or any(step != factor or not bounded for _, _, step, bounded in values):
+            return "duration_review", None
+        # Retain same-unit window checks without exempting the raw number.
+        return ("duration_mismatch" if (family, value) not in amounts else None), None
+    if (family, value) not in amounts:
+        return "duration_mismatch", None
+    return None, span
+
+
 def validate(data):
     if not isinstance(data, dict) or not isinstance(data.get("cases"), list) or not data["cases"]:
         raise ValueError("Expected a non-empty 'cases' array")
@@ -105,7 +178,8 @@ def inspect_case(case, threshold=0.45):
         if not part.strip():
             continue
         refs = re.findall(r"\[([\w-]+)\]", part)
-        text = re.sub(r"\[[\w-]+\]", "", part).strip(" .!?-•")
+        uncited = re.sub(r"\[[\w-]+\]", "", part)
+        text = uncited.strip(" .!?-•")
         if not text:
             continue
         words = tokens(text)
@@ -123,10 +197,15 @@ def inspect_case(case, threshold=0.45):
             flags.append("unknown_citation")
         if best[0] < threshold:
             flags.append("low_lexical_overlap")
+        duration_flag, equivalent_span = _duration_comparison(text, (sources[r] for r in candidates))
+        if duration_flag or (equivalent_span and re.match(r'^\s*-\d', uncited)):
+            flags.append('duration_review' if re.match(r'^\s*-\d', uncited) else duration_flag)
+            equivalent_span = None
         evidence_numbers = numbers(evidence)
         absent = sorted({
-            raw for raw, normalized in number_literals(text)
-            if normalized not in evidence_numbers
+            match.group(0).strip() for match in NUMBER_LITERAL_RE.finditer(text)
+            if match.span() != equivalent_span
+            and normalize_number_literal(match.group(0)) not in evidence_numbers
         })
         if absent:
             flags.append("unmatched_number")
